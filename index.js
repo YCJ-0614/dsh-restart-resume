@@ -165,6 +165,47 @@ export function apply(ctx, config = {}) {
     }
   };
 
+  // 系统提示注入：工具表里虽然有这个工具，但 agent 未必知道「什么时候」该用它。
+  // 少了这一层，任务里它可能自己拼重启命令、让用户去点界面，或者干脆卡住不动（实测踩过）。
+  const systemPrompt = (() => {
+    try {
+      return typeof ctx.get === 'function' ? ctx.get('systemPrompt') : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  if (systemPrompt !== undefined && systemPrompt !== null && typeof systemPrompt.section === 'function') {
+    const orderOf = (name, fallback) => {
+      try {
+        const value =
+          typeof systemPrompt.getSectionOrder === 'function' ? systemPrompt.getSectionOrder(name) : NaN;
+        return Number.isFinite(value) ? value : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+    ctx.effect(() =>
+      systemPrompt.section({
+        name: 'restart-resume:tool-guide',
+        order: orderOf('DEPLOYMENT_PERSONA_SUFFIX', 90) + 3,
+        interpolate: false,
+        text: [
+          '### 重启 DSH 并继续任务（dsh-restart-resume）',
+          '',
+          '你的工具表里有 `restart_dsh_and_continue`。任务进行中如果必须重启 DSH 才能继续（典型场景：你刚改了宿主侧插件代码、patch 配置，或装了需要重启才生效的东西），直接调用它，不要让用户去点界面按钮，也不要自己拼重启命令：',
+          '',
+          '- `instruction`：写清楚重启后从哪一步继续、目标是什么、当前进度和注意事项。重启后插件会把这段话原样送回当前会话，你就从那里接着做。',
+          '- `sessionId`：可省略，默认当前会话。',
+          '',
+          '调用后本轮立即停止输出，不要再调用其它工具，等重启完成和续接提示词回来。',
+        ].join('\n'),
+      }),
+    );
+    journal('apply: 已注册 systemPrompt 使用说明');
+  } else {
+    journal('apply: systemPrompt 不可用，跳过使用说明注入');
+  }
+
   const readResult = readPending(opts, { ttlHours: opts.pendingTtlHours });
   let pending = readResult.record;
   const reason = readResult.reason;
