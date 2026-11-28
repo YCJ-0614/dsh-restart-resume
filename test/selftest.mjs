@@ -137,6 +137,16 @@ function newContext({ functions = true, schedule = true } = {}) {
     list: () => registeredAgents,
     get: (id) => registeredAgents.find((a) => a.id === id),
   });
+  const sections = [];
+  ctx.provide('systemPrompt', {
+    section(section) {
+      sections.push(section);
+      return () => {};
+    },
+    getSectionOrder() {
+      return 90;
+    },
+  });
   if (functions) {
     ctx.provide('functions', {
       async execute(id, context) {
@@ -167,6 +177,7 @@ function newContext({ functions = true, schedule = true } = {}) {
     ctx,
     tools,
     schedules,
+    sections,
     get executeCalls() { return executeCalls; },
     get scheduleCreateCalls() { return scheduleCreateCalls; },
     get scheduleDeleteCalls() { return scheduleDeleteCalls; },
@@ -181,6 +192,12 @@ console.log('2 工具：创建 schedule → 落盘 → 触发 restart-dsh');
   await app.ctx.plugin(plugin, config);
   await sleep(30);
   check('工具已注册', app.tools.has(plugin.TOOL_NAME));
+  check(
+    '注册了 systemPrompt 使用说明',
+    app.sections.some(
+      (s) => s.name === 'restart-resume:tool-guide' && String(s.text).includes('restart_dsh_and_continue'),
+    ),
+  );
   const tool = app.tools.get(plugin.TOOL_NAME);
   const result = JSON.parse(await tool.execute({ instruction: '继续把 TODO 改完' }, { agent: { id: 'session-abc' } }));
   check('工具返回成功', result.ok === true && result.scheduled === true);
