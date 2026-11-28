@@ -1,0 +1,35 @@
+{
+  "name": "dsh-restart-resume",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Let the agent save a resume instruction, restart DSH with a built-in helper, and auto-continue the same task in the same session after restart.",
+  "main": "./index.js",
+  "icon": "icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "index.js",
+    "resume.mjs",
+    "restart-direct.mjs",
+    "restart-helper.mjs",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "test/selftest.mjs"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,39 @@
+# 重启续接：给 agent 一个「重启 DSH 后继续当前任务」的工具。
+# 重启默认由插件自带的助手完成（不依赖 dsh-functions，也不需要点任何按钮）；
+# 装不了/不支持时回退到 dsh-functions 的 restart-dsh。
+# 重启后的提示词投递用 DSH 的 schedule 服务（一次性提醒），缺失时降级 followup。
+# 配置项在 profile 的 patch 层，升级插件包不会被覆盖。
+- insert:
+    - id: restart-resume
+      name: dsh-restart-resume
+      config:
+        # 重启来源：auto（内置优先，失败回退 dsh-functions）/ builtin / dsh-functions。
+        restartDriver: auto
+        # 一次性提醒在重启后多少秒投递。重启典型耗时 15–25 秒，留出缓冲。
+        resumeAfterSeconds: 45
+        # schedule 不可用时，兜底 followup 前延迟多少毫秒。
+        resumeDelayMs: 1500
+        # 待续记录保留多少小时；超过就清理、不再投递。
+        pendingTtlHours: 24
+        # 待续任务落盘文件；相对路径基于 DSH_HOME（没有 DSH_HOME 时用用户目录下的 .dsh）。
+        pendingFile: dsh-restart-resume-pending.json
+        # 演练模式：只落盘并返回计划，不真的触发重启。用于自检与排障。
+        dryRun: false
+        # 内置重启助手：动手前的延时（给 HTTP 响应回到界面）。
+        initialDelayMs: 900
+        # 桌面端温柔关的宽限（外壳会拦下关闭，通常无效）。
+        graceMs: 800
+        # 助手轮询间隔。
+        pollMs: 250
+        # 等旧进程彻底退出的上限。
+        waitExitMs: 30000
+        # 等端口放开的上限。
+        waitPortMs: 15000
+        # 安全网开始接管的延时。
+        guardDelayMs: 70000
+        # 拉起后是否把窗口叫到前台。
+        focusNudge: true
+        # 叫窗口前最多等多久。
+        focusWaitMs: 45000
+        # 内置重启助手的日志路径；空串时落到 DSH_HOME/dsh-restart-resume-restart.log。
+        restartLogPath: ''

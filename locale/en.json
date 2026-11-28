@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Restart & Resume",
+    "description": "Gives the agent a tool to save a resume instruction, restart DSH with a built-in helper, and continue the same task in the same session after restart."
+  }
+}
