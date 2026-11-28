@@ -37,6 +37,8 @@ agent 在判断"必须重启 DSH 才能继续"时调用工具 `restart_dsh_and_c
 
 `instruction` 是重启后送回会话的提示词，要写清楚从哪一步继续、目标是什么。调用后本轮就停下，不要再输出长篇总结。
 
+插件还会往系统提示里注册一段 `restart-resume:tool-guide`：明确告诉 agent 工具表里有 `restart_dsh_and_continue`、什么场景该用、参数怎么写。只注册工具不注入这段说明时，agent 往往不会主动想到它——`systemPrompt` 服务不可用时这段会自动跳过，只记一行日志。
+
 ## 三步数据流
 
 ```
@@ -86,6 +88,7 @@ ELECTRON_RUN_AS_NODE=1 "E:/DeepSeekHarness/DeepSeek Harness.exe" test/selftest.m
 | 重启后什么也没发生 | 看 `dsh-restart-resume-restart.log` 有没有 `已拉起 ... pid=`；没有说明重启助手被进程树带走了 |
 | 日志 `tool: 内置重启 mode=... started=true` | 走的是插件自带实现，成功排定 |
 | 日志 `tool: restart-dsh 回退返回 ...` | 内置不可用，自动回退到了 dsh-functions |
+| 日志 `apply: 已注册 systemPrompt 使用说明` | 使用说明已注入，agent 应该知道何时调用工具 |
 | 会话里出现两条「继续」 | 兜底和 schedule 都命中了；属于极端竞态，不会丢任务 |
 
 ## 边界
