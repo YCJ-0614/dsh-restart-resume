@@ -48,8 +48,8 @@ agent 调用工具
   → scheduleDirectRestart()  或  ctx.functions.execute('restart-dsh')             // 插件自带助手 / dsh-functions 回退
   ─────────────────────────── DSH 重启 ───────────────────────────
   → schedule 到点把提示词投递回同一会话（主路径，不依赖插件加载时机）
-  → 插件 apply 读回记录：schedule 已不在排期 = 已投递 → 清理记录
-                        schedule 不可用 = 用 agent.followup 兜底投递
+  → 插件 apply 读回记录：有 scheduleId 就完全信任 schedule，从不 followup
+                        无 scheduleId（历史降级记录）才用 agent.followup 兜底
 ```
 
 ## 配置（`cordis.patch.yml`）
@@ -89,14 +89,16 @@ ELECTRON_RUN_AS_NODE=1 "E:/DeepSeekHarness/DeepSeek Harness.exe" test/selftest.m
 | 日志 `tool: 内置重启 mode=... started=true` | 走的是插件自带实现，成功排定 |
 | 日志 `tool: restart-dsh 回退返回 ...` | 内置不可用，自动回退到了 dsh-functions |
 | 日志 `apply: 已注册 systemPrompt 使用说明` | 使用说明已注入，agent 应该知道何时调用工具 |
-| 会话里出现两条「继续」 | 兜底和 schedule 都命中了；属于极端竞态，不会丢任务 |
+| 日志 `信任 schedule 主路径，本进程不投递` | scheduleId 存在，插件主动跳过 followup，这是防重复投递的正常路径 |
+| 会话里出现两条「继续」 | 旧版本的竞态：schedule 和 followup 都投递了。已修复为二者互斥；若仍出现，检查日志里有没有 `跳过 followup（避免与 schedule 重复）` |
 
 ## 边界
 
 - 强杀重启会结束所有会话和任务；只有调用工具时落盘的这一条续接提示词会跨重启保留。
 - 重启后 DSH 是否自动打开该会话由外壳决定；`schedule` 的持久化提醒会在会话可用时投递。
+- 主路径与兜底互斥：有 scheduleId 时完全信任 schedule，插件的 followup 一律跳过；只有 schedule 创建失败的历史记录（无 scheduleId）才走 followup。改这个是因为重启瞬间 schedule 状态常查不到（`stillPending=undefined`），旧逻辑误判为"不知道"就启动兜底，和到点的 schedule 一起投出两条重复消息。
+- 查不到 schedule 状态时保留落盘文件，不误删——等 schedule 自己投递；下一次启动再确认清理。
 - 落盘文件里的 `instruction` 是 agent 自己写的内容，本插件原样送回，不解释、不执行。
-- 先送消息再删文件：投递成功但删文件失败时，最多重复一条「继续」，比丢指令好。
 
 ## License
 
