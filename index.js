@@ -24,7 +24,7 @@
  * 设计取舍：
  *   - 落盘用 JSON 文件而不是内存：强杀会清掉所有内存状态，文件才能跨重启。
  *   - 先建 schedule 再落盘再重启：任何一步失败都回滚，不留半截状态。
- *   - 先送消息再删文件：送成功但删失败最多是重复一条「继续」，比丢了强。
+ *   - 主路径与兜底互斥：有 scheduleId 时一律不 followup，避免重启瞬间状态查不到时双投。
  */
 
 import {
@@ -231,6 +231,12 @@ export function apply(ctx, config = {}) {
   /** 把一个 agent 变成待续目标；重复调用只送一次。 */
   const deliverTo = (agent) => {
     if (pending === null || agent === null || agent === undefined) return;
+    // 互斥规则：有 scheduleId 时投递归 schedule 主路径，本进程绝不 followup。
+    // 这一道闸口同时挡住 agent/created 和兜底轮询，是防重复的核心。
+    if (pending.scheduleId.length > 0) {
+      journal(`deliver: 会话 ${String(agent.id ?? '')} 有 scheduleId，跳过 followup（避免与 schedule 重复）`);
+      return;
+    }
     const id = String(agent.id ?? '');
     if (id !== pending.sessionId || delivered.has(id)) return;
     if (typeof agent.followup !== 'function') {
@@ -300,39 +306,42 @@ export function apply(ctx, config = {}) {
     }
   };
 
-  // 重启后的处置：先看 schedule 主路径是否还挂着，再决定要不要兜底。
+  // 重启后的处置：主路径与兜底互斥，绝不并行竞速。
+  //
+  // 实测踩过的坑：schedule 建好后重启，本进程查它的状态返回 undefined
+  // （schedule 服务刚起来还没就绪，或 list 形状对不上），旧逻辑把"查不到"
+  // 当成"不知道"就启动了 followup 兜底。结果 schedule 到点投一条、followup
+  // 又投一条，用户收到两条重复的续接指令。
+  //
+  // 新规则：只要落盘记录里有 scheduleId，就完全信任 schedule，本进程一律不
+  // 走 followup——哪怕查不到状态。查不到只影响"什么时候清理落盘"，不影响投递。
+  // followup 只服务于没有 scheduleId 的历史记录（schedule 创建失败时落盘的）。
   if (pending !== null) {
     if (pending.status === 'delivered') {
       journal(`apply: 记录已是 delivered，清理落盘：${pending.sessionId}`);
       clearPending(opts);
       pending = null;
     } else if (pending.scheduleId.length > 0) {
-      // 主路径存在：查它是否还在排期里。
-      // 不在 = 已投递（一次性提醒投递后失效）→ 清理记录，不重复发送。
-      // 还在 = 等它投递，插件不插手，避免重复。
-      // 查不了 = 不知道，走兜底。
       const record = pending;
       void (async () => {
         const still = await scheduleStillPending(scheduleService(), record.sessionId, record.scheduleId);
         journal(`apply: schedule ${record.scheduleId} stillPending=${String(still)}`);
         if (still === false) {
-          journal('apply: schedule 已投递，清理待续记录');
+          journal('apply: schedule 已投递或已失效，仅清理落盘（投递由 schedule 负责，不重复发送）');
           clearPending(opts);
           pending = null;
-          return;
-        }
-        if (still === undefined) {
-          journal('apply: 无法确认 schedule 状态，启动 followup 兜底');
-          startFallbackPolling();
+        } else {
+          // true = 还在排期，等它到点投递；undefined = 查不到，也不插手。
+          journal('apply: 信任 schedule 主路径，本进程不投递，等待 schedule 到点');
         }
       })();
     } else {
-      journal('apply: 没有 scheduleId（创建失败或降级），启动 followup 兜底');
+      journal('apply: 没有 scheduleId（历史降级记录），启动 followup 兜底');
       startFallbackPolling();
     }
   }
 
-  // 兜底路径的另一个入口：重启后会话被重新打开时送进去。
+  // agent/created 入口同样受互斥规则约束：有 scheduleId 时 deliverTo 会自己跳过。
   ctx.on('agent/created', ({ agent }) => {
     journal(`event: agent/created ${String(agent?.id ?? '')}`);
     deliverTo(agent);
