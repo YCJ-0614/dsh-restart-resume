@@ -1,9 +1,26 @@
 {
   "name": "dsh-restart-resume",
   "version": "0.2.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "Let the agent save a resume instruction, restart DSH with a built-in helper, and auto-continue the same task in the same session after restart.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "restart",
+    "resume"
+  ],
+  "author": "YCJ-0614",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YCJ-0614/dsh-restart-resume.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YCJ-0614/dsh-restart-resume/issues"
+  },
+  "homepage": "https://github.com/YCJ-0614/dsh-restart-resume#readme",
   "main": "./index.js",
   "icon": "icon.svg",
   "exports": {
@@ -28,7 +45,6 @@
     "README.md",
     "test/selftest.mjs"
   ],
-  "license": "MIT",
   "engines": {
     "node": ">=20"
   }

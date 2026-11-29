@@ -16,13 +16,35 @@ DSH 的「重启」本质上是用脱离进程树的助手强杀整个应用进�
 
 ## 安装
 
-用插件管理器安装本目录（推荐）：
+已发布到 npm：[`dsh-restart-resume`](https://www.npmjs.com/package/dsh-restart-resume)
+
+在 DSH 里装成 bundle，两种方式任选：
 
 ```bash
-dsh --profile desktop plugin install E:/dsh_d_workspace/plugins/dsh-restart-resume
+# A. 命令行：装进 profile（等价于在 profile 目录执行 pnpm add）
+dsh plugin --profile desktop add dsh-restart-resume
+#    装完再把 "dsh-restart-resume" 加进
+#    $DSH_HOME/profiles/desktop/package.json 的 dsh.profile.bundles
+
+# B. 让 Agent 用插件管理器安装（依赖和 bundles 注册一起完成）
+plugin_manager install_bundle target="dsh-restart-resume"
 ```
 
-或让 agent 调用 `plugin_manager: install_bundle`，`target` 填上面的绝对路径。宿主半边改动需要**重启 DSH** 才生效（这是装插件本身的一次性重启；之后的任务重启由本插件自动完成）。
+或先从 npm 取到本地再装：
+
+```bash
+npm install -g dsh-restart-resume
+```
+
+### 从源码（develop 用）
+
+```bash
+git clone https://github.com/YCJ-0614/dsh-restart-resume.git
+```
+
+然后在 DSH profile 里把该目录作为 bundle 装上：`plugin_manager install_bundle`，target 指向它的绝对路径。
+
+宿主半边改动需要**重启 DSH** 才生效（这是装插件本身的一次性重启；之后的任务重启由本插件自动完成）。
 
 ## 用法
 
