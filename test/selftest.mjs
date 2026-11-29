@@ -8,6 +8,7 @@
  *   2. 工具：创建 schedule → 落盘 → 调用 restart-dsh；
  *   3. 回滚：restart-dsh 失败时撤销 schedule 并清理落盘；
  *   4. 重启后：schedule 已投递 → 清理记录，不重复 followup；
+ *   4.1 schedule 状态查不到时也不走 followup，避免双投；
  *   5. 降级：没有 scheduleId 时用 followup 兜底投递；
  *   6. dryRun 不创建 schedule、不触发重启。
  */
@@ -236,11 +237,33 @@ console.log('4 重启后：schedule 已投递 → 清理记录，不重复 follo
   // 模拟「重启前建过 schedule，重启后它已投递（列表里没有）」
   writeFileSync(pendingPath, JSON.stringify({ version: 1, sessionId: 'session-abc', instruction: '继续', scheduleId: 'sched-gone', status: 'armed', createdAt: Date.now() }), 'utf8');
   const messages = [];
-  app.registeredAgents.push({ id: 'session-abc', followup: (m) => messages.push(m) });
+  const agent = { id: 'session-abc', followup: (m) => messages.push(m) };
+  app.registeredAgents.push(agent);
   await app.ctx.plugin(plugin, config);
+  // 重启后会话恢复：agent/created 会触发，这是以前重复投递的入口。
+  app.ctx.emit('agent/created', { agent });
   await sleep(150);
   check('没有重复 followup', messages.length === 0);
   check('清理了已投递的记录', !existsSync(pendingPath));
+  await (app.ctx.dispose ? app.ctx.dispose() : Promise.resolve());
+}
+
+console.log('4.1 schedule 状态查不到（undefined）时也不重复投递');
+{
+  rmSync(pendingPath, { force: true });
+  const app = newContext();
+  // schedule.list 抛错 → scheduleStillPending 返回 undefined → 旧逻辑会启动兜底造成重复
+  const original = app.ctx.get('schedule');
+  original.list = async () => { throw new Error('schedule 服务未就绪'); };
+  writeFileSync(pendingPath, JSON.stringify({ version: 1, sessionId: 'session-unk', instruction: '继续未知态', scheduleId: 'sched-unk', status: 'armed', createdAt: Date.now() }), 'utf8');
+  const messages = [];
+  const agent = { id: 'session-unk', followup: (m) => messages.push(m) };
+  app.registeredAgents.push(agent);
+  await app.ctx.plugin(plugin, config);
+  app.ctx.emit('agent/created', { agent });
+  await sleep(250);
+  check('状态未知时没有 followup 重复投递', messages.length === 0);
+  check('状态未知时保留落盘（不误删，等 schedule 自己投递）', existsSync(pendingPath));
   await (app.ctx.dispose ? app.ctx.dispose() : Promise.resolve());
 }
 
